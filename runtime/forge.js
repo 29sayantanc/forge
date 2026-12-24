@@ -53,6 +53,7 @@ export function count(node, from, to, { duration = 1, ease = 'power3.out', ...f 
 export const openMasks = (s) => { for (const m of s.masks) m.style.overflowClipMargin = '.2em'; return s }
 // Words, lines or letters that rise out of a mask. Returns a tween for tl.add().
 export function reveal(node, { by = 'words', duration = 0.6, stagger = 0.045, y = 135, rotate = 0, ease = 'expo.out' } = {}) {
+  if (by === 'chars' && /[\u0900-\u097f]/.test(node.textContent)) by = 'words' // Hindi letters join: apart, they are not the same word
   const s = openMasks(new SplitText(node, { type: by === 'chars' ? 'words,chars' : by, mask: by }))
   return gsap.from(s[by], { yPercent: y, rotate, duration, stagger, ease })
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { tokenize, spoken, display, estimate, align, splitVoice, build, findCue, duckCurve, rideCurve, pin } from '../runtime/timing.js'
+import { tokenize, norm, wide, hindiScript, spoken, display, estimate, align, splitVoice, build, findCue, duckCurve, rideCurve, pin } from '../runtime/timing.js'
 import { SFX, renderSfx } from '../runtime/sfx.js'
 
 const script = { scenes: [
@@ -69,4 +69,14 @@ test('volume rides follow their scene when the timing changes', () => {
   const c = rideCurve(slow.rides, 'music'); assert.equal(c[0][1], 1); assert.ok(c.some((p) => p[1] === 0.2)); assert.equal(c.at(-1)[1], 1)
   for (let i = 1; i < c.length; i++) assert.ok(c[i][0] >= c[i - 1][0])
   assert.deepEqual(pin(slow, slow.scenes[1].start + 0.4), { scene: 's2', at: 0.4 })
+})
+test('Hindi words keep their vowel signs, pauses and width', () => {
+  assert.notEqual(norm('की'), norm('के')); assert.equal(norm('दरवाज़ा'), norm('दरवाजा')); assert.equal(norm('हूँ,'), norm('हूं'))
+  assert.equal(norm('Café'), 'cafe'); assert.equal(wide('कीमत'), 3)
+  const s = { scenes: [{ id: 's1', title: 'a', vo: '{₹500|पाँच सौ रुपये} की चाय कौन पीता है? राजू पीता है।' }] }, w = build(s, {}).words
+  assert.equal(display(s.scenes[0].vo), '₹500 की चाय कौन पीता है? राजू पीता है।')
+  assert.equal(spoken(s.scenes[0].vo), 'पाँच सौ रुपये की चाय कौन पीता है? राजू पीता है।')
+  assert.ok(hindiScript(s)); assert.ok(!hindiScript(script)); assert.ok(!hindiScript({ scenes: [{ vo: 'She said नमस्ते and left the room.' }] })); assert.ok(!hindiScript(null))
+  assert.equal(findCue(w, 'राजू').t0, w.find((x) => x.w === 'राजू').t0); assert.equal(findCue(w, 'के'), null)
+  assert.ok(estimate(tokenize('चलो घर। अब'), 2.5)[2].t0 - estimate(tokenize('चलो घर। अब'), 2.5)[1].t1 > 0.1)
 })

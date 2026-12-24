@@ -11,10 +11,10 @@ export function Styles({ value, onPick }) { const cat = useCatalog(); return <di
 export const styleName = (cat, id) => cat?.styles?.find((s) => s.id === id)?.name || 'Let Forge choose'
 
 export function NewReel({ project, idea, onClear }) {
-  const cat = useCatalog(), [text, setText] = useState(''), [kind, setKind] = useState('single'), [eps, setEps] = useState(4), [secs, setSecs] = useState(project.seconds || 50), [style, setStyle] = useState(project.look || 'auto'), [voice, setVoice] = useState(project.voice || ''), [auto, setAuto] = useState(false), [reuse, setReuse] = useState([]), [dialog, setDialog] = useState(null), [busy, setBusy] = useState(false), [chips, setChips] = useState([])
+  const cat = useCatalog(), [text, setText] = useState(''), [kind, setKind] = useState('single'), [eps, setEps] = useState(4), [secs, setSecs] = useState(project.seconds || 50), [style, setStyle] = useState(project.look || 'auto'), [voice, setVoice] = useState(project.voice || ''), [auto, setAuto] = useState(false), [later, setLater] = useState(false), [reuse, setReuse] = useState([]), [dialog, setDialog] = useState(null), [busy, setBusy] = useState(false), [chips, setChips] = useState([])
   useEffect(() => { api('insights', { projectId: project.id }).then((r) => setChips(r.reuse), () => {}) }, [project.id])
   useEffect(() => { if (idea) { setText(''); setKind(idea.kind || 'single'); setEps(Math.max(2, idea.episodes || 4)); setSecs(Math.max(20, Math.min(90, idea.seconds || 50))) } }, [idea?.id])
-  const start = async () => { setBusy(true); const r = await act('reel.create', { projectId: project.id, ideaId: idea?.id, text, notes: idea ? text : '', kind, episodes: eps, seconds: secs, style, voice, auto, reuse: chips.filter((c) => reuse.includes(c.id)).map((c) => c.text) }); setBusy(false); if (r) go(`reel/${r.id}/script`) }
+  const start = async () => { setBusy(true); const r = await act('reel.create', { projectId: project.id, ideaId: idea?.id, text, notes: idea ? text : '', kind, episodes: eps, seconds: secs, style, voice, auto, later, reuse: chips.filter((c) => reuse.includes(c.id)).map((c) => c.text) }); setBusy(false); if (r) go(`reel/${r.id}/script`) }
   return <><div className="ask">{idea && <div className="row" style={{ padding: '10px 10px 0 16px' }}><span className="grow"><b>{idea.title}</b> <span className="dim">{idea.idea}</span></span><B kind="plain sm" icon={X} aria-label="Remove this idea" onClick={onClear} /></div>}
     <textarea aria-label="What is the reel about?" value={text} onChange={(e) => setText(e.target.value)} placeholder={idea ? 'Anything to add or change? (optional)' : 'What is the next reel about?'} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (idea || text.trim().length > 3)) start() }} />
     <div className="bar">
@@ -22,12 +22,13 @@ export function NewReel({ project, idea, onClear }) {
       <Pop width={270} button={(o, on) => <button className={`pick ${on ? 'on' : ''}`} onClick={o}><Clock size={15} /><b>{secs} s</b></button>}><div className="col" style={{ padding: 10 }}><div className="row"><Range min={15} max={120} step={5} value={secs} onChange={setSecs} aria-label="Length in seconds" /><span className="mono">{secs}s</span></div><p className="small dim">45 to 60 seconds suits most stories. Go longer only when the story needs it.</p></div></Pop>
       <button className="pick" onClick={() => setDialog('style')}><Palette size={15} /><b>{styleName(cat, style)}</b></button>
       <button className="pick" onClick={() => setDialog('voice')}><Mic size={15} /><b>{voice || 'Voice: auto'}</b></button>
+      <span className="pick" title="Draws the video first. You add the voice and music when you like, and every shot moves to fit the real voice."><Film size={15} />Video first, sound later<Switch on={later} onChange={setLater} label="Video first, sound later" /></span>
       <span className="pick" title="Goes straight from script to finished video. You can still change anything afterwards."><Zap size={15} />Make it without stopping<Switch on={auto} onChange={setAuto} label="Make it without stopping" /></span>
       <span className="grow" /><B kind="hot" disabled={busy || (!idea && text.trim().length < 4)} onClick={start}>Write the script<ArrowRight size={16} /></B>
     </div></div>
     {chips.length > 0 && <div className="row wrap" style={{ gap: 7 }}><span className="small dim row" style={{ gap: 6 }}><Repeat2 size={15} />Worked before. Use again?</span>{chips.map((c) => <button key={c.id} className={`chip ${reuse.includes(c.id) ? 'on' : ''}`} title={c.why} onClick={() => setReuse(reuse.includes(c.id) ? reuse.filter((x) => x !== c.id) : [...reuse, c.id])}>{c.text}</button>)}</div>}
     {dialog === 'style' && <Dialog wide title="How should it look?" onClose={() => setDialog(null)}><Styles value={style} onPick={(s) => { setStyle(s); setDialog(null) }} /><p className="small dim" style={{ marginTop: 14 }}>Your colours, fonts, captions and sign-off stay the same in every look.</p></Dialog>}
-    {dialog === 'voice' && <Dialog title="Who reads it?" onClose={() => setDialog(null)}><Voices value={voice} onPick={(v) => { setVoice(v); setDialog(null) }} /></Dialog>}</>
+    {dialog === 'voice' && <Dialog title="Who reads it?" onClose={() => setDialog(null)}><Voices projectId={project.id} value={voice} onPick={(v) => { setVoice(v); setDialog(null) }} /></Dialog>}</>
 }
 
 function Idea({ idea, brand, rank, onUse }) {

@@ -2,26 +2,31 @@
 // Everything downstream is anchored to words, so a new voice recording re-times the visuals, captions and effects by itself.
 
 export const FPS = 30, W = 1080, H = 1920
-export const norm = (s) => String(s).normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '')
+// Accents go, but the vowel signs of Hindi stay: without them "की" and "के" would be the same word. The nukta and the two nasal signs are written either way, so they count as equal.
+export const norm = (s) => String(s).normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f\u093c]/g, '').replace(/\u0901/g, '\u0902').replace(/[^\p{L}\p{M}\p{N}]+/gu, '')
+// How wide a word looks: vowel signs sit on their letter and take no room of their own.
+export const wide = (s) => String(s).replace(/\p{M}+/gu, '').length
 
 // "You spent {$1,200|twelve hundred dollars} today." shows $1,200 and speaks the words.
 export function tokenize(text = '') {
   const out = []
   for (const m of String(text).matchAll(/\{([^|{}]+)\|([^{}]+)\}([^\s{]*)|(\S+)/g)) {
-    if (m[4]) { if (norm(m[4])) out.push({ d: m[4], s: [m[4]] }); else if (out.length) out.at(-1).d += /^[.,!?;:…]+$/.test(m[4]) ? m[4] : '' }
+    if (m[4]) { if (norm(m[4])) out.push({ d: m[4], s: [m[4]] }); else if (out.length) out.at(-1).d += /^[.,!?;:…।]+$/.test(m[4]) ? m[4] : '' }
     else out.push({ d: m[1].trim() + (m[3] || ''), s: m[2].trim().split(/\s+/) })
   }
   return out
 }
-export const spoken = (text) => tokenize(text).map((t) => { const tail = t.d.match(/[.,!?;:…]+$/)?.[0] || ''; const s = t.s.join(' '); return /[.,!?;:…]$/.test(s) ? s : s + tail }).join(' ')
+export const spoken = (text) => tokenize(text).map((t) => { const tail = t.d.match(/[.,!?;:…।]+$/)?.[0] || ''; const s = t.s.join(' '); return /[.,!?;:…।]$/.test(s) ? s : s + tail }).join(' ')
+// The script decides, not the profile: an English profile can make a Hindi reel.
+export const hindiScript = (script) => { const w = (script?.scenes || []).flatMap((s) => tokenize(s.vo).flatMap((t) => t.s)); return w.length > 0 && w.filter((x) => /[\u0900-\u097f]/.test(x)).length >= w.length / 2 }
 export const display = (text) => tokenize(text).map((t) => t.d).join(' ')
 
-const pauseAfter = (d) => /[.!?…]["')\]]*$/.test(d) ? 0.34 : /[,;:]["')\]]*$/.test(d) ? 0.16 : /[—–]$/.test(d) ? 0.2 : 0
+const pauseAfter = (d) => /[.!?…।]["')\]]*$/.test(d) ? 0.34 : /[,;:]["')\]]*$/.test(d) ? 0.16 : /[—–]$/.test(d) ? 0.2 : 0
 
 export function estimate(tokens, wps = 2.5) {
   let t = 0, n = 0
   const raw = tokens.map((k) => {
-    const len = k.s.reduce((a, w) => a + 0.11 + 0.052 * Math.min(14, norm(w).length || 1), 0)
+    const len = k.s.reduce((a, w) => a + 0.11 + 0.052 * Math.min(14, wide(norm(w)) || 1), 0)
     n += k.s.length
     const r = [t, t + len]; t += len + pauseAfter(k.d); return r
   })
@@ -97,14 +102,14 @@ export function phrases(words, { max = 4, chars = 20 } = {}) {
   const out = []; let cur = []
   const flush = () => { if (cur.length) out.push(cur); cur = [] }
   for (const w of words) {
-    const len = cur.reduce((a, x) => a + x.w.length + 1, 0) + w.w.length
+    const len = cur.reduce((a, x) => a + wide(x.w) + 1, 0) + wide(w.w)
     if (cur.length && (cur[0].scene !== w.scene || cur.length >= max || len > chars || w.t0 - cur.at(-1).t1 > 0.6)) flush()
     cur.push(w)
-    if (/[.!?…;:]["')\]]*$/.test(w.w) || (/,$/.test(w.w) && cur.length > 1)) flush()
+    if (/[.!?…;:।]["')\]]*$/.test(w.w) || (/,$/.test(w.w) && cur.length > 1)) flush()
   }
   flush()
   // No lonely last word when it can join its neighbour.
-  for (let i = out.length - 1; i > 0; i--) if (out[i].length === 1 && out[i - 1].length < max + 1 && out[i][0].scene === out[i - 1][0].scene && !/[.!?…]["')\]]*$/.test(out[i - 1].at(-1).w) && out[i - 1].reduce((a, x) => a + x.w.length + 1, out[i][0].w.length) <= chars + 5) { out[i - 1].push(...out[i]); out.splice(i, 1) }
+  for (let i = out.length - 1; i > 0; i--) if (out[i].length === 1 && out[i - 1].length < max + 1 && out[i][0].scene === out[i - 1][0].scene && !/[.!?…।]["')\]]*$/.test(out[i - 1].at(-1).w) && out[i - 1].reduce((a, x) => a + wide(x.w) + 1, wide(out[i][0].w)) <= chars + 5) { out[i - 1].push(...out[i]); out.splice(i, 1) }
   return out
 }
 

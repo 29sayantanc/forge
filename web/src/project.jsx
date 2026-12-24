@@ -4,8 +4,8 @@ import { act, go, useProject, useList, useStore, useCatalog } from './store.js'
 import { B, Dialog, Field } from './ui.jsx'
 import { Front, Starters } from './look.jsx'
 
-const LANGS = ['English', 'Hindi', 'Hinglish', 'Chinese', 'Japanese', 'Korean', 'German', 'French', 'Russian', 'Portuguese', 'Spanish', 'Italian']
-export const Language = ({ value, onChange }) => { const can = useStore((s) => s.status?.voice?.languages); return <Field label="Language of the voiceover" hint={can && !can.includes(value) ? `The voice service on this computer does not list ${value}. You can still upload your own recording.` : ''}><select className="i" value={value} onChange={(e) => onChange(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select></Field> }
+const LANGS = ['English', 'Hindi']
+export const Language = ({ value, onChange }) => { const can = useStore((s) => s.status?.voice?.languages); return <Field label="Language of the voiceover" hint={!can || can.includes(value) ? '' : value === 'Hindi' ? 'The voice service is running without Hindi. Close it and start it again so it loads Maya 2.' : `The voice service on this computer does not list ${value}. You can still upload your own recording.`}><select className="i" value={value} onChange={(e) => onChange(e.target.value)}>{[...new Set([...LANGS, value].filter(Boolean))].map((l) => <option key={l}>{l}</option>)}</select></Field> }
 export const Kinds = ({ value, onChange }) => { const cat = useCatalog(); return <div className="styles" role="radiogroup" aria-label="What kind of reels">{Object.entries(cat?.kinds || {}).map(([k, v]) => <button key={k} type="button" role="radio" aria-checked={value === k} className={`style-c ${value === k ? 'on' : ''}`} onClick={() => onChange(k)}><b style={{ fontWeight: 600 }}>{v.name}</b><p className="small dim">{v.line}</p></button>)}</div> }
 
 export function NewProject({ first }) {

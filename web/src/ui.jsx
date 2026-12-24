@@ -36,10 +36,10 @@ export function Toasts() { const list = useStore((s) => s.toasts); return <div c
 
 let playing = null
 export function Listen({ src, label }) {
-  const [on, setOn] = useState(false), a = useRef()
-  const stop = () => { a.current?.pause(); setOn(false); if (playing === stop) playing = null }
+  const [on, setOn] = useState(false), [wait, setWait] = useState(false), a = useRef()
+  const stop = () => { a.current?.pause(); setOn(false); setWait(false); if (playing === stop) playing = null }
   useEffect(() => stop, [])
-  return <B kind="sm" icon={on ? Square : Play} size={13} aria-label={on ? 'Stop' : `Play ${label || ''}`} onClick={(e) => { e.stopPropagation(); if (on) return stop(); playing?.(); playing = stop; a.current = new Audio(src); a.current.onended = stop; a.current.onerror = stop; a.current.play().then(() => setOn(true), stop) }} />
+  return <B kind="sm" icon={on || wait ? Square : Play} size={13} className={wait ? 'waiting' : ''} title={wait ? 'Getting this voice ready' : undefined} aria-label={on || wait ? 'Stop' : `Play ${label || ''}`} onClick={(e) => { e.stopPropagation(); if (on || wait) return stop(); playing?.(); playing = stop; a.current = new Audio(src); a.current.onended = stop; a.current.onerror = stop; setWait(true); a.current.play().then(() => { setWait(false); setOn(true) }, stop) }} />
 }
 export function Wave({ peaks = [], from = 0, to = 1, color, height, shade }) {
   const ref = useRef()

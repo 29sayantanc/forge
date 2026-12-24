@@ -16,7 +16,7 @@ Forge needs:
 | Claude Code, signed in | every agent | nothing can be written or drawn |
 | Chrome or Edge | drawing frames for the Reviewer and the export | no review, no export |
 | ffmpeg | the finished video file | no export |
-| Voice service on http://127.0.0.1:8010 | voiceover | reels stay silent; the timing is estimated |
+| Voice service on http://127.0.0.1:8010 (Qwen3-TTS for English, Maya 2 for Hindi) | voiceover | reels stay silent; the timing is estimated |
 | Python with Whisper (see below) | captions timed to each word, and checking the recording | captions use estimated timing |
 | ComfyUI on http://127.0.0.1:8188 | new music and songs | everything else still works |
 
@@ -50,7 +50,7 @@ Drawing uses most of it. "How much the crew rechecks its own work" sets how many
 
 1. **Plan.** The Scout researches your topic and profile, and the Reviewer keeps the best five ideas. Or type your own.
 2. **Script.** The Writer writes one reel or plans a series. The Reviewer scores it and sends it back until it passes.
-3. **Make.** The Voice director records and checks the voiceover, the Composer picks music and effects, the lead Producer sets the look, and other Producers draw the shots. The Reviewer watches the frames and asks for fixes.
+3. **Make.** Choose the order: voice first, so the shots are timed to real speech, or "Video first, sound later". You can also skip the voice while it is being recorded, and add voice and music in the edit with one button; the shots move to fit. The Voice director records and checks the voiceover, the Composer picks music and effects, the lead Producer sets the look, and other Producers draw the shots. The Reviewer watches the frames and asks for fixes.
 4. **Edit.** The reel plays live, with no export. Move faders, captions, effects and music on the timeline. Drag on the ruler to mark a part, write a note, and choose what it is about: a note on the voice changes only the voice, a note on the picture only the picture. Every change can be undone, and every version is kept.
 5. **Post.** Three captions, hashtags, a cover, when to post, and the export.
 6. **Playbook.** Add your numbers (type them, drop Insights screenshots, or connect Instagram). Forge works out what helps and what hurts for your profile, and every agent reads that before starting the next reel.
@@ -74,6 +74,7 @@ Drawing uses most of it. "How much the crew rechecks its own work" sets how many
 - Drawing code written by agents runs on a separate address, with no access to the app, your files or the internet.
 - An Instagram token is stored in `data/`, never sent to the page again, and never shown to an agent. Forge can only read; it cannot post.
 - The Voice director can record with your saved voices and design new ones. It cannot delete, rename or clone them.
+- Voiceovers are in English or Hindi. A reel whose script is in Hindi goes to Maya 2 and its ready-made Hindi voices, whatever the profile's language is. Hindi scripts are written in Devanagari.
 
 ## License
 

@@ -13,7 +13,7 @@ const drawing = new Gate(() => settings().parallel), quick = new Gate(2)
 export const roomFor = (who) => (who === 'producer' ? drawing : quick)
 const active = new Map() // runId -> AbortController
 export const stop = (runId) => { const a = active.get(runId); if (a) a.abort(new Error('Stopped')); return !!a }
-export const stopReel = (reelId) => { for (const [id, a] of active) if (a.reelId === reelId) a.abort(new Error('Stopped')) }
+export const stopReel = (reelId, who) => { for (const [id, a] of active) if (a.reelId === reelId && (!who || a.who === who)) a.abort(new Error('Stopped')) }
 
 let bin = null
 export function claudePath() {
@@ -50,7 +50,7 @@ function describe(name, i = {}) {
 }
 
 export async function agent({ who, title, projectId, reelId, scene, system, prompt, images = [], schema, cwd, tools = '', mcp, allowed = [], model, effort, resume, keep = false, parent, onTalk, timeout = 40 * 60e3 }) {
-  const id = uid('r'), ac = new AbortController(); ac.reelId = reelId; active.set(id, ac)
+  const id = uid('r'), ac = new AbortController(); ac.reelId = reelId; ac.who = who; active.set(id, ac)
   put('run', { id, projectId, reelId, who, title, scene, parent, status: 'waiting', log: [], started: Date.now() })
   const log = (item) => { const d = get('run', id); if (!d) return; d.log.push({ at: Date.now(), ...item }); if (d.log.length > 160) d.log.splice(20, d.log.length - 160); put('run', d) }
   try {

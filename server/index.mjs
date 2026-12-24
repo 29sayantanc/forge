@@ -10,7 +10,7 @@ import { bus, plain } from './bus.mjs'
 import { setPort, closeBrowser } from './render.mjs'
 import { mcp, setMcpPort } from './mcp.mjs'
 import { actions, uploads } from './api.mjs'
-import { voice } from './voice.mjs'
+import { voice, sample } from './voice.mjs'
 import { sweep as sweepRuns } from './claude.mjs'
 import { sweep as sweepJobs } from './pipeline.mjs'
 import { tidy } from './housekeeping.mjs'
@@ -56,7 +56,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (top === 'export') { const f = inside(reelDir(rest[0], 'exports'), rest.slice(1).join('/')); return send(req, res, f, { head: url.searchParams.has('download') ? { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(f))}` } : {} }) }
     if (top === 'brand') return send(req, res, inside(path.join(DATA, 'projects'), rest.join('/')), { head: { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" } })
-    if (top === 'voices') { const kind = rest[0] === 'design' ? 'designs' : 'voices', id = rest.at(-1); if (!/^[\w .-]+$/.test(id)) return res.writeHead(404).end(); const r = await voice('GET', `/api/${kind}/${encodeURIComponent(id)}/audio`); res.writeHead(200, { 'content-type': r.headers.get('content-type') || 'audio/wav', 'cache-control': 'no-cache' }); return res.end(Buffer.from(await r.arrayBuffer())) }
+    if (top === 'voices') { const kind = rest[0] === 'design' ? 'designs' : 'voices', id = rest.at(-1); if (!/^[\w .-]+$/.test(id)) return res.writeHead(404).end(); if (id.startsWith('maya-')) { const b = await sample(id); res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-cache' }); return res.end(b) } const r = await voice('GET', `/api/${kind}/${encodeURIComponent(id)}/audio`); res.writeHead(200, { 'content-type': r.headers.get('content-type') || 'audio/wav', 'cache-control': 'no-cache' }); return res.end(Buffer.from(await r.arrayBuffer())) }
     const dist = path.join(ROOT, 'web', 'dist'), f = p === '/' ? null : inside(dist, p.slice(1))
     if (f && fs.existsSync(f) && fs.statSync(f).isFile() && !f.endsWith('index.html')) return send(req, res, f, { cache: 'max-age=31536000, immutable' })
     if (path.extname(p)) return res.writeHead(404).end('Not found')

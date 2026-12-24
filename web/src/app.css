@@ -155,3 +155,4 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 15px; height:
 .empty { padding: 60px 20px; text-align: center; color: var(--dim); display: flex; flex-direction: column; align-items: center; gap: 14px }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important } }
 @media (max-width: 1080px) { .two, .script, .brand { grid-template-columns: 1fr } .side { position: static } .post { grid-template-columns: 1fr } .idea { grid-template-columns: 110px 1fr } .page { padding: 28px 22px 80px } .edit { grid-template-columns: minmax(0, 1fr) 320px } }
+.b.waiting { animation: wait 1s ease-in-out infinite } @keyframes wait { 50% { opacity: .35 } }

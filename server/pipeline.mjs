@@ -14,9 +14,9 @@ import { makeMusic } from './music.mjs'
 import { hear } from './whisper.mjs'
 import { care, nextRound } from './limits.mjs'
 import { record, retime } from './speak.mjs'
-import { voiceStatus } from './voice.mjs'
+import { voiceStatus, isHindi, hindiReel } from './voice.mjs'
 import { digest, bestTimes, scorePosts, lengthOf } from './learn.mjs'
-import { tokenize, splitVoice, spoken, pin, defaults } from '../runtime/timing.js'
+import { tokenize, splitVoice, spoken, pin, defaults, hindiScript } from '../runtime/timing.js'
 
 // The last thing an agent said, cut at the end of a sentence.
 const gist = (s, n = 320) => { const t = String(s).trim().split('\n').filter(Boolean).slice(-2).join(' ').replace(/[*`]/g, ''); if (t.length <= n) return t; const parts = t.match(/[^.!?]+[.!?]+(?=\s|$)/g) || []; let out = ''; for (const p of parts) { if ((out + p).length > n) break; out += p } return out.trim() || brief(t, n) }
@@ -58,19 +58,19 @@ export const findIdeas = (projectId, { focus } = {}) => job('project', 'p' + pro
 }, 'Studying your profile')
 
 // ---- Scripts
-export function createReel({ projectId, ideaId, text, kind = 'single', episodes, seconds, style, voice = '', notes = '', reuse = [], auto = false }) {
+export function createReel({ projectId, ideaId, text, kind = 'single', episodes, seconds, style, voice = '', notes = '', reuse = [], auto = false, later = false }) {
   need('project', projectId); const i = ideaId ? need('idea', ideaId) : null, idea = i ? { ...i } : { title: '', idea: String(text || '').trim() }
   const p = get('project', projectId); seconds ||= p.seconds || 50; style ||= p.look || 'auto'
   if (!i && idea.idea.length < 4) throw fault('Tell Forge what the reel is about first.', 400)
   if (i) edit('idea', i.id, { status: 'made' })
-  const reel = newReel(projectId, { title: i?.title || brief(idea.idea, 48), idea, ideaId, seconds, style, voice: { engine: 'qwen3', name: voice || get('project', projectId).voice || '' }, notes, reuse, auto })
+  const reel = newReel(projectId, { title: i?.title || brief(idea.idea, 48), idea, ideaId, seconds, style, voice: { engine: 'qwen3', name: voice || get('project', projectId).voice || '' }, notes, reuse, auto, later: !!later })
   if (kind === 'series') planSeries(reel.id, episodes).catch(oops); else writeScript(reel.id).catch(oops)
   return reel
 }
 const planSeries = (id, count) => job('reel', id, id, async ({ signal, step }) => {
   const reel = need('reel', id), { data } = await crew.planner(reel, count); signal.throwIfAborted()
   const s = put('series', { id: uid('s'), projectId: reel.projectId, title: data.title, tag: data.tag, bible: data.bible, episodes: data.episodes, voice: reel.voice, reels: [] })
-  s.reels = data.episodes.map((e, n) => { const own = { seriesId: s.id, episode: n + 1, title: e.title, idea: { title: e.title, idea: e.idea, hook: e.hook, payoff: e.payoff } }; return n ? newReel(reel.projectId, { ...own, stage: 'planned', seconds: reel.seconds, style: reel.style, voice: reel.voice, reuse: reel.reuse, auto: false }).id : edit('reel', id, own).id }); put('series', s)
+  s.reels = data.episodes.map((e, n) => { const own = { seriesId: s.id, episode: n + 1, title: e.title, idea: { title: e.title, idea: e.idea, hook: e.hook, payoff: e.payoff } }; return n ? newReel(reel.projectId, { ...own, stage: 'planned', seconds: reel.seconds, style: reel.style, voice: reel.voice, reuse: reel.reuse, later: reel.later, auto: false }).id : edit('reel', id, own).id }); put('series', s)
   step('Writing episode 1', 0.4); await script(id, {}, { signal, step })
 }, 'Planning the series').then(() => after(id))
 export const writeScript = (id, o = {}) => job('reel', id, id, (c) => script(id, o, c), o.notes ? 'Rewriting the script' : 'Writing the script').then(() => after(id))
@@ -84,7 +84,7 @@ async function writing(id, { notes, from }, { signal, step }) {
   let reel = edit('reel', id, (r) => { if (r.stage === 'planned') r.stage = 'script' }); const series = reel.seriesId ? get('series', reel.seriesId) : null, mark = settings().passMark
   let r = await crew.writer(reel, { notes, previous: notes ? from || reel.script : null, series, keep: true }), best = null
   for (let round = 1; ; round++) {
-    signal.throwIfAborted(); const s = tidy(r.data), secs = secondsOf(s), facts = faults(s, secs, reel.seconds)
+    signal.throwIfAborted(); const s = tidy(r.data), secs = secondsOf(s), facts = faults(s, secs, reel.seconds, isHindi(get('project', reel.projectId)?.language) || hindiScript(s))
     reel = edit('reel', id, (x) => { x.draft = s }); step(round > 1 ? 'Reading it again' : 'The Reviewer is reading it', Math.min(0.9, 0.5 + round * 0.15))
     const v = (await crew.reviewScript(reel, s, secs, r.runId)).data; signal.throwIfAborted()
     v.notes = [...facts, ...v.notes]; const musts = v.notes.filter((n) => n.level === 'must').length, value = v.score - musts * 0.6
@@ -104,11 +104,12 @@ function tidy(s) {
   return s
 }
 const effects = (s) => s.scenes.flatMap((x) => (x.sfx || []).map((e) => ({ id: uid('x'), scene: x.id, name: e.name, cue: tokenize(x.vo).length ? e.cue : '', offset: e.offset || 0, gain: 0.7 })))
-function faults(s, secs, want) {
+function faults(s, secs, want, hindi) {
   const out = [], add = (level, scene, problem, fix) => out.push({ level, scene, at: -1, problem, fix, area: 'words', measured: true })
   if (Math.abs(secs - want) > want * 0.2 + 2) add('must', '', `The reel runs ${secs.toFixed(0)} s; it should be about ${want} s.`, secs > want ? 'Cut words, not pace.' : 'Give the example or the turn more room.')
-  const first = tokenize(s.scenes[0].vo), hook = first.slice(0, Math.max(1, first.findIndex((t) => /[.!?]$/.test(t.d)) + 1)); if (hook.length > 15) add('must', s.scenes[0].id, `The first sentence is ${hook.length} words.`, 'Say it in 12 or fewer.')
+  const first = tokenize(s.scenes[0].vo), hook = first.slice(0, Math.max(1, first.findIndex((t) => /[.!?।]$/.test(t.d)) + 1)); if (hook.length > 15) add('must', s.scenes[0].id, `The first sentence is ${hook.length} words.`, 'Say it in 12 or fewer.')
   for (const x of s.scenes) { const n = tokenize(x.vo).reduce((a, t) => a + t.s.length, 0); if (n > 32) add('should', x.id, `${n} spoken words sit on one picture.`, 'Split the scene, or cut the line.'); if ((x.onScreen || '').split(/\s+/).length > 9) add('should', x.id, 'Too many words on screen.', 'Six or fewer.') }
+  if (hindi) for (const x of s.scenes) { const say = spoken(x.vo), n = tokenize(x.vo).length; if (/[a-z]/i.test(say)) add('must', x.id, `The Hindi voice cannot read these Latin letters: ${[...new Set(say.match(/[a-z][\w'.-]*/gi))].slice(0, 6).join(', ')}.`, 'Write the spoken words in Devanagari, with {shown|spoken} where the screen should show the Latin form.'); if (n && n < 3) add('should', x.id, 'The Hindi voice drifts on a line of one or two words.', 'Make it three words or more, or join it to its neighbour.') }
   const text = s.scenes.map((x) => x.vo).join(' '), bad = text.match(/\b(unlock|game[- ]changer|supercharge|seamless(ly)?|delve|in today's (fast-paced )?world|let that sink in|buckle up|dive in|secret sauce)\b/gi); if (bad) add('must', '', `Machine-sounding words: ${[...new Set(bad)].join(', ')}.`, 'Say it the way a person would.')
   return out
 }
@@ -126,18 +127,23 @@ const sheetData = (id) => { const reel = need('reel', id); return { reel, tl: ti
 
 export const unsaid = (reel) => (reel.script?.scenes || []).filter((s) => tokenize(s.vo).length && !reel.edit.voice?.[s.id]).map((s) => s.id)
 
-export const produce = (id, { resume } = {}) => job('reel', id, id, async ({ signal, step }) => {
+// While the voice is being recorded, the owner can choose to go on without it.
+const skips = new Map()
+export const soundLater = (id) => { const s = skips.get(id); if (!s) throw fault('The voice is not being recorded right now.'); edit('reel', id, { later: true }); s.abort(new Error('Skipped')); stopReel(id, 'voice') }
+export const produce = (id, { resume, later } = {}) => job('reel', id, id, async ({ signal, step }) => {
   let reel = need('reel', id), reelHeld = null; if (!reel.script) throw fault('There is no script yet.')
   const going = resume && readFile(id, 'look.md') && readFile(id, 'kit.js'), dir = work(id)
   if (!going) { for (const f of Object.keys(files(dir))) if (!f.startsWith('assets/')) fs.rmSync(path.join(dir, f), { force: true }); fs.mkdirSync(path.join(dir, 'scenes'), { recursive: true }) }
   reel = edit('reel', id, (r) => { r.stage = 'produce'; r.publish = null; if (r.style === 'auto') r.look = r.script.dna?.style; r.review = { ...r.review, video: null } })
-  // The voice comes first: pictures are timed to real speech.
-  if (unsaid(reel).length) {
-    step('Recording the voice', 0.02)
-    try { await record(id, { scenes: reel.edit.voice && Object.keys(reel.edit.voice).length ? unsaid(reel) : null, signal, step: (l) => step(l, 0.04) }); edit('reel', id, { voiceError: null }) } catch (e) { signal.throwIfAborted(); if (e.stopped) throw e; oops(e); edit('reel', id, { voiceError: e.message }) }
-    reel = need('reel', id)
+  if (later != null) reel = edit('reel', id, { later: !!later })
+  // Normally the voice comes first, so pictures are timed to real speech. Or the owner wants the video first: then speech is estimated, and every shot moves to the real words once there is a voice.
+  if (reel.later) reel = edit('reel', id, (r) => { r.voiceError = r.soundError = null; const pace = need('project', r.projectId).pace?.[r.voice?.name]; if (pace && !Object.keys(r.edit.voice || {}).length) r.edit.wps = Math.max(1.6, Math.min(3.6, pace)) })
+  if (unsaid(reel).length && !reel.later) {
+    const skip = new AbortController(); skips.set(id, skip); step('Recording the voice', 0.02); edit('reel', id, (r) => { r.work = { ...r.work, skip: true } })
+    try { await record(id, { scenes: reel.edit.voice && Object.keys(reel.edit.voice).length ? unsaid(reel) : null, signal: AbortSignal.any([signal, skip.signal]), step: (l) => step(l, 0.04) }); edit('reel', id, { voiceError: null }) } catch (e) { signal.throwIfAborted(); if (!skip.signal.aborted) { if (e.stopped) throw e; oops(e); edit('reel', id, { voiceError: e.message }) } } finally { skips.delete(id) }
+    reel = edit('reel', id, (r) => { r.work = { ...r.work, skip: false } })
   }
-  const styled = { ...reel, style: reel.look || reel.style }, tl = timelineOf(reel), ids = drawable(tl), g = grant({ reelId: id }), sound = going && reel.edit.music ? Promise.resolve() : score(id, { signal }).catch((e) => { if (e.stopped || signal.aborted) return; oops(e); edit('reel', id, { soundError: e.message }) })
+  const styled = { ...reel, style: reel.look || reel.style }, tl = timelineOf(reel), ids = drawable(tl), g = grant({ reelId: id }), sound = reel.later || (going && reel.edit.music) ? Promise.resolve() : score(id, { signal }).catch((e) => { if (e.stopped || signal.aborted) return; oops(e); edit('reel', id, { soundError: e.message }) })
   try {
     if (!going) {
       const kin = reel.seriesId && list('reel', reel.projectId).filter((r) => r.seriesId === reel.seriesId && r.id !== id && r.built && fs.existsSync(reelDir(r.id, 'work', 'kit.js'))).sort((a, b) => a.episode - b.episode)[0]
@@ -156,7 +162,7 @@ export const produce = (id, { resume } = {}) => job('reel', id, id, async ({ sig
     edit('reel', id, (r) => { r.built = Object.fromEntries(r.script.scenes.filter((s) => s.kind !== 'signoff').map((s) => [s.id, sceneKey(s)])); markStale(r) })
     // Every shot is drawn by now. If the limits pause the last touches, the owner still gets the reel to edit.
     try { await polish(id, styled, { signal, step, url: g.url }) } catch (e) { if (!e.held) throw e; reelHeld = `The reel is ready to edit, but the last fixes were not made. ${e.message}` }
-    step('Finishing the sound', 0.97); await sound; signal.throwIfAborted()
+    if (!reel.later) step('Finishing the sound', 0.97); await sound; signal.throwIfAborted()
   } finally { g.close() }
   snapshot(id, 'First cut'); edit('reel', id, { stage: 'edit', error: reelHeld }); makePoster(id).catch(oops)
 }, resume ? 'Picking up where it stopped' : 'Getting the crew together')
@@ -216,7 +222,7 @@ export async function score(id, { signal, prompt, lyrics } = {}) {
 }
 export async function takeVoice(id, file, { language = 'auto' } = {}) {
   return job('reel', id, id, async () => {
-    const reel = need('reel', id), h = await hear(file, { language, hint: reel.script.scenes.map((s) => spoken(s.vo)).join(' ') }), { duration } = await probe(file); if (!h.words.length) throw new Error('Whisper did not hear any words in that recording.')
+    const reel = need('reel', id), h = await hear(file, { language: hindiReel(reel) ? 'hi' : language, hint: reel.script.scenes.map((s) => spoken(s.vo)).join(' ') }), { duration } = await probe(file); if (!h.words.length) throw new Error('Whisper did not hear any words in that recording.')
     const { clips, matched, total } = splitVoice(reel.script.scenes, h.words, duration); if (matched / total < 0.35) throw new Error(`That recording does not match this script (${matched} of ${total} words). Is it the right file?`)
     const src = 'audio/' + path.basename(file), pk = await peaks(file, 900)
     ensureSaved(id); edit('reel', id, (r) => { r.edit.voice = Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { ...c, src }])); r.edit.mix.music.gain = r.edit.mix.music.under || 0.32; r.voice = { ...r.voice, source: 'own', files: { [src]: { peaks: pk, seconds: duration } }, own: { src, duration, matched, total, device: h.device, at: Date.now() } } }); snapshot(id, 'Added a voice recording')
@@ -226,6 +232,13 @@ export const recordVoice = (id, { all, voice, note } = {}) => job('reel', id, id
   ensureSaved(id); if (voice != null) edit('reel', id, (r) => { r.voice = { ...r.voice, name: voice } }); const r = need('reel', id), left = unsaid(r)
   await record(id, { scenes: all || voice != null || !left.length ? null : left, note, signal, step: (l) => step(l, 0.4) }); edit('reel', id, { voiceError: null }); snapshot(id, voice ? `Voice: ${voice}` : 'New voice recording')
 }, 'Recording the voice')
+// The sound for a reel whose video was made first. The voice goes first, so the music gets the right length.
+export const addSound = (id) => job('reel', id, id, async ({ signal, step }) => {
+  ensureSaved(id); const left = unsaid(need('reel', id)), some = Object.keys(need('reel', id).edit.voice || {}).length
+  if (left.length) { step('Recording the voice', 0.05); await record(id, { scenes: some ? left : null, signal, step: (l) => step(l, 0.3) }); edit('reel', id, { voiceError: null }) }
+  if (!need('reel', id).edit.music) { step('Making the music', 0.65); await score(id, { signal }).catch((e) => { signal.throwIfAborted(); if (e.stopped) throw e; oops(e); edit('reel', id, { soundError: e.message }) }) }
+  edit('reel', id, { later: false }); snapshot(id, 'Added the voice and music')
+}, 'Adding the sound')
 export const setSpeed = (id, speed) => job('reel', id, id, async () => { ensureSaved(id); await retime(id, Math.max(0.85, Math.min(1.3, speed))); snapshot(id, `Voice speed ${speed}x`) }, 'Re-timing the voice')
 export const dropVoice = (id) => edit('reel', id, (r) => { r.edit.voice = {}; r.edit.mix.music.gain = 0.8; r.voice = { ...r.voice, own: null, source: null, takes: {}, files: {} } })
 
