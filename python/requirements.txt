@@ -1,0 +1,3 @@
+openai-whisper==20250625
+tiktoken==0.14.0
+more-itertools==11.2.1

@@ -1,0 +1,10 @@
+# Your profiles, reels, exports and Instagram tokens. Never commit this.
+data/
+
+node_modules/
+web/dist/
+python/lib/
+__pycache__/
+*.log
+.env*
+.claude/settings.local.json

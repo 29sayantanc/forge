@@ -1,0 +1,17 @@
+import { AGENTS, act, useStore } from './store.js'
+import { Field, Seg } from './ui.jsx'
+const when = (ms) => (ms - Date.now() < 864e5 ? `at ${new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : `on ${new Date(ms).toLocaleDateString([], { weekday: 'long' })}`)
+const Bar = ({ label, w, stop }) => { const over = w && w.resets <= Date.now(), used = !w || over ? 0 : w.used, full = stop && used >= stop
+  return <div><div className="row between small" style={{ marginBottom: 6 }}><span>{label}</span><span className={full ? 'amber' : 'dim'}>{!w ? 'Not known yet' : over ? 'Has reset' : `${used}% used, resets ${when(w.resets)}`}</span></div>
+    <div role="meter" aria-label={label} aria-valuenow={used} aria-valuemin={0} aria-valuemax={100} style={{ position: 'relative', height: 6, borderRadius: 6, background: 'var(--line2)' }}><i style={{ position: 'absolute', inset: 0, right: 'auto', width: `${used}%`, borderRadius: 6, background: full ? 'var(--amber)' : 'var(--text)', transition: 'width .4s' }} />{stop > 0 && <i title={`Forge stops at ${stop}%`} style={{ position: 'absolute', left: `${stop}%`, top: -4, width: 2, height: 14, background: 'var(--amber)' }} />}</div></div> }
+export function Limits() { const s = useStore((x) => x.settings), l = s?.limits; return <div className="col" style={{ gap: 14 }}><Bar label="5-hour limit" w={l?.five} stop={s?.stopFive} /><Bar label="Weekly limit" w={l?.week} stop={s?.stopWeek} /></div> }
+const STOPS = [[50, '50%'], [70, '70%'], [80, '80%'], [90, '90%'], [0, 'Never']], CARE = { light: 'Up to 2 pictures of each shot while drawing. Only serious problems are fixed. Uses the least.', balanced: 'Up to 4 pictures of each shot while drawing. The first round fixes everything that matters, later rounds only serious problems.', full: 'Up to 9 pictures of each shot while drawing. Every round fixes everything that matters. Uses the most.' }
+export function Usage({ s, save }) {
+  const runs = useStore((x) => x.docs.run), by = {}; let all = 0; for (const r of Object.values(runs)) if (r.cost) { by[r.who] = (by[r.who] || 0) + r.cost; all += r.cost }
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${AGENTS[k]?.name || k} ${Math.round(v / all * 100)}%`).join(', ')
+  return <section id="usage" className="col" style={{ gap: 20 }}><div><h2>Claude usage</h2><p className="dim" style={{ margin: '8px 0 0', maxWidth: 560 }}>Your account's own limits, as Claude Code reported them during the crew's last task. They include everything else you do with Claude.</p></div>
+    <Limits />{all > 0 && <p className="small dim">Who used the most in recent tasks: {top}.</p>}
+    <Field label="Pause Forge when the 5-hour limit reaches" hint="No new task starts past this line. Tasks already going get 10% more to finish, then stop too. Finished shots are kept, and you can continue after the reset."><div><Seg label="Pause at, 5-hour limit" value={s.stopFive} onChange={(stopFive) => save({ stopFive })} options={STOPS} /></div></Field>
+    <Field label="Pause Forge when the weekly limit reaches"><div><Seg label="Pause at, weekly limit" value={s.stopWeek} onChange={(stopWeek) => save({ stopWeek })} options={STOPS} /></div></Field>
+    <Field label="How much the crew rechecks its own work" hint={CARE[s.care]}><div><Seg label="Rechecking" value={s.care} onChange={(care) => save({ care })} options={[['light', 'Light'], ['balanced', 'Balanced'], ['full', 'Full']]} /></div></Field></section>
+}

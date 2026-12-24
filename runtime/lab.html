@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><title>Forge lab</title><link rel="stylesheet" href="/runtime/fonts.css"><script type="module">
+import { bounce } from '/runtime/mix.js'
+const img = async (b64) => createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob())
+const b64 = async (blob) => { const u = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s) }
+window.lab = {
+  // Labelled contact sheet, so an agent can point at an exact time.
+  async sheet(frames, { cols = 4, w = 360 } = {}) {
+    const h = Math.round(w * 16 / 9), rows = Math.ceil(frames.length / cols), bar = 34, c = new OffscreenCanvas(cols * (w + 8) + 8, rows * (h + bar + 8) + 8), g = c.getContext('2d')
+    await document.fonts.load('600 20px "JetBrains Mono"')
+    g.fillStyle = '#26272b'; g.fillRect(0, 0, c.width, c.height); g.font = '600 20px "JetBrains Mono"'; g.textBaseline = 'middle'
+    for (let i = 0; i < frames.length; i++) { const x = 8 + (i % cols) * (w + 8), y = 8 + Math.floor(i / cols) * (h + bar + 8); g.fillStyle = '#fff'; g.fillText(`${frames[i].t.toFixed(2)}s ${frames[i].label || ''}`, x + 4, y + bar / 2); g.drawImage(await img(frames[i].b64), x, y + bar, w, h) }
+    return b64(await c.convertToBlob({ type: 'image/jpeg', quality: 0.86 }))
+  },
+  // Emptiness, stillness and contrast, measured instead of judged.
+  async measure(frames) {
+    const c = new OffscreenCanvas(108, 192), g = c.getContext('2d', { willReadFrequently: true }), big = new OffscreenCanvas(540, 960), G = big.getContext('2d', { willReadFrequently: true }); let prev = null; const out = []
+    const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }, L = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    for (const f of frames) {
+      const im = await img(f.b64); g.drawImage(im, 0, 0, 108, 192); G.drawImage(im, 0, 0, 540, 960)
+      const d = g.getImageData(0, 24, 108, 106).data, gray = new Float32Array(108 * 106); for (let i = 0; i < gray.length; i++) gray[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11
+      let edges = 0; for (let y = 0; y < 105; y++) for (let x = 0; x < 107; x++) { const i = y * 108 + x; if (Math.abs(gray[i] - gray[i + 1]) + Math.abs(gray[i] - gray[i + 108]) > 22) edges++ }
+      let diff = 0; if (prev) { for (let i = 0; i < gray.length; i++) diff += Math.abs(gray[i] - prev[i]) > 5 ? 1 : 0; diff /= gray.length }
+      const weak = []
+      for (const t of f.texts || []) {
+        const m = t.color.match(/[\d.]+/g)?.map(Number); if (!m || (m[3] ?? 1) < 0.5 || /oklch|color\(/.test(t.color)) continue
+        const x = Math.max(0, t.x0 / 2 | 0), y = Math.max(0, t.y0 / 2 | 0), w = Math.min(540 - x, (t.x1 - t.x0) / 2 | 0), h = Math.min(960 - y, (t.y1 - t.y0) / 2 | 0); if (w < 4 || h < 4) continue
+        const q = G.getImageData(x, y, w, h).data, ls = []; for (let i = 0; i < q.length; i += 4 * Math.max(1, (w * h / 900) | 0)) ls.push(L(q[i], q[i + 1], q[i + 2])); ls.sort((a, b) => a - b)
+        const mine = L(m[0], m[1], m[2]), far = [ls[(ls.length * 0.1) | 0], ls[(ls.length * 0.5) | 0], ls[(ls.length * 0.9) | 0]].sort((a, b) => Math.abs(b - mine) - Math.abs(a - mine))[0], r = (Math.max(mine, far) + 0.05) / (Math.min(mine, far) + 0.05)
+        if (r < 2.6) weak.push({ text: t.text, ratio: Math.round(r * 10) / 10 })
+      }
+      out.push({ t: f.t, detail: edges / (107 * 105), moved: prev ? diff : 1, weak }); prev = gray
+    }
+    return out
+  },
+  // Share of the picture that differs between two sets of frames, for "nothing else may change".
+  async compare(a, b) {
+    const c = new OffscreenCanvas(108, 192), g = c.getContext('2d', { willReadFrequently: true }), read = async (x) => { g.drawImage(await img(x), 0, 0, 108, 192); return g.getImageData(0, 0, 108, 192).data }, out = []
+    for (let i = 0; i < a.length; i++) { const x = await read(a[i]), y = await read(b[i]); let n = 0; for (let k = 0; k < x.length; k += 4) if (Math.abs(x[k] - y[k]) + Math.abs(x[k + 1] - y[k + 1]) + Math.abs(x[k + 2] - y[k + 2]) > 40) n++; out.push(n / (108 * 192)) }
+    return out
+  },
+  async bounce(tl, base) { return b64(new Blob([await bounce(tl, (s) => `${base}/${s}`)])) },
+}
+window.labReady = true
+</script>
