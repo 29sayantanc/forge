@@ -74,3 +74,9 @@ Drawing uses most of it. "How much the crew rechecks its own work" sets how many
 - Drawing code written by agents runs on a separate address, with no access to the app, your files or the internet.
 - An Instagram token is stored in `data/`, never sent to the page again, and never shown to an agent. Forge can only read; it cannot post.
 - The Voice director can record with your saved voices and design new ones. It cannot delete, rename or clone them.
+
+## License
+
+Copyright 2026 29sayantanc. Forge is licensed under the [Apache License 2.0](LICENSE).
+
+The libraries, icons and fonts in `runtime/vendor` and `runtime/fonts` belong to their authors and keep their own licenses.
